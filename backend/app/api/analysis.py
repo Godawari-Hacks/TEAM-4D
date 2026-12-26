@@ -1,0 +1,459 @@
+"""Real Resources analysis endpoints (URL, QR, payment screenshot) integrated with Scam DNA."""
+
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.api.demo import SESSION_COOKIE, _read_session, require_demo_user
+from app.core.config import Settings, get_settings
+from app.db.models import AnalysisRecord, ScamDNA, ScamReport
+from app.db.session import get_db
+from app.services.image_security import validate_and_read_image
+from app.services.ocr_service import analyze_payment_screenshot
+from app.services.scam_dna_extractor import extract_scam_dna
+from app.services.scam_dna_matcher import DnaRecord, assess_match_risk, build_dna_graph
+from app.services.url_analyzer import analyze_url
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api", tags=["analysis"])
+
+
+def _optional_user(request: Request, settings: Settings) -> str | None:
+    return _read_session(request.cookies.get(SESSION_COOKIE), settings)
+
+
+def _load_real_intelligence_pool(
+    db: Session,
+    *,
+    owner_username: str | None,
+    exclude_analysis_id: uuid.UUID | None = None,
+) -> tuple[list[DnaRecord], int, int]:
+    """Load ONLY genuine reviewed reports + (if signed in) user's own analyses.
+
+    Never includes synthetic demo incidents or pending/other users' private records.
+    """
+    reviewed_rows = db.execute(
+        select(ScamReport, ScamDNA)
+        .join(ScamDNA, ScamDNA.report_id == ScamReport.id)
+        .where(ScamReport.status == "reviewed")
+        .order_by(ScamReport.created_at.desc())
+    ).all()
+
+    pool: list[DnaRecord] = []
+    for report, dna in reviewed_rows:
+        short_id = str(report.id).split("-")[0].upper()[:6]
+        pool.append(
+            DnaRecord(
+                id=str(report.id),
+                code=f"RPT-{short_id}",
+                title=report.title,
+                category=dna.category,
+                platform=report.platform or "Other",
+                district=report.district or "Unspecified",
+                incident_date=report.created_at.strftime("%Y-%m-%d") if report.created_at else "",
+                language=dna.language or "English",
+                target_audience=dna.target_audience or "general_public",
+                impersonation_type=dna.impersonation_type,
+                manipulation_tactics=tuple(str(t) for t in (dna.manipulation_tactics or [])),
+                extracted_indicators=dict(dna.extracted_indicators or {}),
+                is_demo=False,
+                summary="",
+            )
+        )
+
+    own_analyses_count = 0
+    if owner_username:
+        query = select(AnalysisRecord).where(AnalysisRecord.owner_username == owner_username)
+        if exclude_analysis_id is not None:
+            query = query.where(AnalysisRecord.id != exclude_analysis_id)
+        rows = db.scalars(query.order_by(AnalysisRecord.created_at.desc()).limit(50)).all()
+        own_analyses_count = len(rows)
+        for rec in rows:
+            ind = dict(rec.extracted_indicators or {})
+            short_id = str(rec.id).split("-")[0].upper()[:6]
+            pool.append(
+                DnaRecord(
+                    id=f"analysis:{rec.id}",
+                    code=f"ANL-{short_id}",
+                    title=f"{rec.analysis_type.replace('_', ' ').title()}: {rec.input_summary[:48]}",
+                    category=str(ind.get("category") or "Other"),
+                    platform=rec.analysis_type.replace("_", " ").title(),
+                    district="Your saved analysis",
+                    incident_date=rec.created_at.strftime("%Y-%m-%d") if rec.created_at else "",
+                    language=str(ind.get("language") or "English"),
+                    target_audience=str(ind.get("target_audience") or "general_public"),
+                    impersonation_type=ind.get("impersonation_type"),
+                    manipulation_tactics=tuple(str(t) for t in (ind.get("tactics") or [])),
+                    extracted_indicators=ind,
+                    is_demo=False,
+                    summary="",
+                )
+            )
+
+    return pool, len(reviewed_rows), own_analyses_count
+
+
+def _persist_and_match(
+    db: Session,
+    *,
+    owner_username: str | None,
+    analysis_type: str,
+    input_summary: str,
+    raw_evidence_text: str,
+    result_payload: dict[str, Any],
+    base_risk_level: str,
+) -> dict[str, Any]:
+    """Extract Scam DNA, match against real historical intelligence, and persist if signed in."""
+    extracted = extract_scam_dna(
+        title=f"{analysis_type.replace('_', ' ').title()} check",
+        scam_type="",
+        platform=analysis_type,
+        description=raw_evidence_text or input_summary,
+    )
+    indicators = dict(extracted["extracted_indicators"])
+    indicators["category"] = extracted["category"]
+    indicators["language"] = extracted["language"]
+    indicators["target_audience"] = extracted["target_audience"]
+    indicators["impersonation_type"] = extracted["impersonation_type"]
+    indicators["tactics"] = extracted["manipulation_tactics"]
+
+    saved_id: str | None = None
+    intel_error: str | None = None
+    matches: list[dict[str, Any]] = []
+    graph_data: dict[str, Any] = {"nodes": [], "edges": [], "summary": {"total_candidates_checked": 0, "connected_reports": 0, "identifier_nodes": 0, "exact_edges": 0, "similarity_edges": 0}}
+    dna_risk = {
+        "level": "none",
+        "label": "No Match Found",
+        "headline": "No matching incident found in our current scam intelligence database.",
+        "explanation": "This does not guarantee safety. Our database may not contain every reported scam.",
+        "matched_incident_count": 0,
+        "exact_match_incident_count": 0,
+        "similarity_only_incident_count": 0,
+        "uses_synthetic_samples": False,
+    }
+    pool_counts = {"reviewed_reports_checked": 0, "own_analyses_checked": 0}
+
+    try:
+        pool, reviewed_cnt, own_cnt = _load_real_intelligence_pool(db, owner_username=owner_username)
+        pool_counts = {"reviewed_reports_checked": reviewed_cnt, "own_analyses_checked": own_cnt}
+
+        target_id = f"current:{analysis_type}"
+        target = DnaRecord(
+            id=target_id,
+            code="CHECK",
+            title=input_summary[:70],
+            category=extracted["category"],
+            platform=analysis_type.replace("_", " ").title(),
+            district="Submitted analysis",
+            incident_date="",
+            language=extracted["language"],
+            target_audience=extracted["target_audience"],
+            impersonation_type=extracted["impersonation_type"],
+            manipulation_tactics=tuple(extracted["manipulation_tactics"]),
+            extracted_indicators=indicators,
+            is_demo=False,
+            summary="",
+        )
+        graph_data = build_dna_graph(target, pool, dataset="genuine", include_cross_links=False)
+        dna_risk = assess_match_risk(graph_data["comparisons"])
+        matches = [c for c in graph_data["comparisons"] if c["connected"]]
+
+        # Combine base analyzer risk and Scam DNA match risk conservatively (never fake scores)
+        rank = {"unknown": 0, "none": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+        effective_risk = base_risk_level if rank.get(base_risk_level, 0) >= rank.get(dna_risk["level"], 0) else dna_risk["level"]
+        if effective_risk == "none":
+            effective_risk = "unknown"
+
+        if owner_username:
+            record = AnalysisRecord(
+                owner_username=owner_username,
+                source_type="resource_analysis",
+                analysis_type=analysis_type,
+                input_summary=input_summary[:500],
+                result={
+                    **result_payload,
+                    "scam_dna_risk": dna_risk,
+                    "matched_count": len(matches),
+                },
+                extracted_indicators=indicators,
+                risk_level=effective_risk,
+                status="completed",
+            )
+            db.add(record)
+            db.commit()
+            db.refresh(record)
+            saved_id = str(record.id)
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Scam DNA matching / persistence failed for type=%s", analysis_type)
+        intel_error = "Historical Scam DNA database is temporarily unavailable. Matching could not be completed — do not treat this as safe."
+        effective_risk = base_risk_level
+
+    return {
+        "analysis_id": saved_id,
+        "saved_to_history": saved_id is not None,
+        "analysis_type": analysis_type,
+        "risk_level": effective_risk,
+        "extracted_indicators": {
+            "phones": indicators["phones"],
+            "domains": indicators["domains"],
+            "emails": indicators["emails"],
+            "payment_ids": indicators["payment_ids"],
+            "payment_methods": indicators["payment_methods"],
+            "tactics": indicators["tactics"],
+        },
+        "scam_dna": {
+            "status": "unavailable" if intel_error else "completed",
+            "error": intel_error,
+            "risk": dna_risk,
+            "pool_counts": pool_counts,
+            "matches": matches,
+            "graph": graph_data,
+        },
+    }
+
+
+class UrlAnalyzeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=4, max_length=2048)
+
+
+@router.post("/analyze/url")
+def analyze_url_endpoint(
+    body: UrlAnalyzeRequest,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """Perform SSRF-safe real URL inspection + Scam DNA matching + history persistence."""
+    try:
+        url_result = analyze_url(body.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    evidence_text = f"{url_result['normalized_url']} {url_result['final_url']} {url_result.get('page_title') or ''}"
+    owner = _optional_user(request, settings)
+    dna_bundle = _persist_and_match(
+        db,
+        owner_username=owner,
+        analysis_type="url",
+        input_summary=url_result["hostname"],
+        raw_evidence_text=evidence_text,
+        result_payload=url_result,
+        base_risk_level=url_result["risk_level"],
+    )
+    return {**dna_bundle, "url_analysis": url_result}
+
+
+def _classify_qr_payload(payload: str) -> str:
+    lower = payload.strip().lower()
+    if lower.startswith(("http://", "https://", "www.")):
+        return "url"
+    if any(k in lower for k in ("esewa", "khalti", "imepay", "fonepay", "upi://", "wallet", "account", "merchant")):
+        return "payment"
+    if re.fullmatch(r"[\+\d\s\-()]{7,20}", payload.strip()):
+        return "phone"
+    if "@" in payload and " " not in payload.strip():
+        return "email"
+    return "text"
+
+
+@router.post("/analyze/qr")
+async def analyze_qr_endpoint(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+    file: Annotated[UploadFile | None, File()] = None,
+    decoded_payload: Annotated[str, Form()] = "",
+) -> dict[str, Any]:
+    """Validate uploaded QR image, inspect decoded payload, route URLs through analyze_url, and check Scam DNA."""
+    image_meta: dict[str, Any] | None = None
+    if file is not None:
+        try:
+            data, ext, content_type = await validate_and_read_image(file)
+            image_meta = {"ext": ext, "content_type": content_type, "size_bytes": len(data)}
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    payload = decoded_payload.replace("\x00", "").strip()
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "No decoded QR payload was provided. Server-side QR decoding libraries (cv2/pyzbar) are not "
+                "installed in this Python environment, so QR images must be decoded by your browser first."
+            ),
+        )
+
+    payload_type = _classify_qr_payload(payload)
+    url_result: dict[str, Any] | None = None
+    base_risk = "unknown"
+
+    if payload_type == "url":
+        candidate_url = payload if payload.lower().startswith(("http://", "https://")) else f"https://{payload}"
+        try:
+            url_result = analyze_url(candidate_url)
+            base_risk = url_result["risk_level"]
+        except ValueError:
+            url_result = None
+
+    owner = _optional_user(request, settings)
+    dna_bundle = _persist_and_match(
+        db,
+        owner_username=owner,
+        analysis_type="qr",
+        input_summary=payload[:180],
+        raw_evidence_text=payload,
+        result_payload={"payload_type": payload_type, "payload": payload, "image": image_meta, "url_analysis": url_result},
+        base_risk_level=base_risk,
+    )
+    return {
+        **dna_bundle,
+        "qr_analysis": {
+            "payload": payload,
+            "payload_type": payload_type,
+            "image": image_meta,
+            "url_analysis": url_result,
+            "note": "Never execute a QR link or confirm a payment blindly. Verify the destination before proceeding.",
+        },
+    }
+
+
+@router.post("/analyze/payment-screenshot")
+async def analyze_payment_screenshot_endpoint(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    db: Annotated[Session, Depends(get_db)],
+    file: Annotated[UploadFile, File()],
+) -> dict[str, Any]:
+    """Validate uploaded screenshot bytes, run real OCR if configured, and match extracted evidence against Scam DNA."""
+    try:
+        data, ext, content_type = await validate_and_read_image(file)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    ocr_result = analyze_payment_screenshot(data, ext, content_type)
+    extracted_text = ocr_result.get("extracted_text") or ""
+    fields = ocr_result.get("fields")
+
+    base_risk = "unknown"
+    if fields and fields.get("inconsistencies"):
+        base_risk = "medium" if len(fields["inconsistencies"]) >= 2 else "low"
+
+    owner = _optional_user(request, settings)
+    if ocr_result["ocr_status"] == "unavailable":
+        # Honest incomplete state — never invent fake OCR text or fake matches.
+        return {
+            "analysis_id": None,
+            "saved_to_history": False,
+            "analysis_type": "payment_screenshot",
+            "risk_level": "unknown",
+            "extracted_indicators": {"phones": [], "domains": [], "emails": [], "payment_ids": [], "payment_methods": [], "tactics": []},
+            "ocr_analysis": ocr_result,
+            "scam_dna": {
+                "status": "incomplete",
+                "error": ocr_result["error"],
+                "risk": None,
+                "pool_counts": {"reviewed_reports_checked": 0, "own_analyses_checked": 0},
+                "matches": [],
+                "graph": {"nodes": [], "edges": [], "summary": {"total_candidates_checked": 0, "connected_reports": 0, "identifier_nodes": 0, "exact_edges": 0, "similarity_edges": 0}},
+            },
+        }
+
+    summary = f"Payment screenshot ({fields['provider'] if fields and fields.get('provider') else 'unknown provider'})"
+    dna_bundle = _persist_and_match(
+        db,
+        owner_username=owner,
+        analysis_type="payment_screenshot",
+        input_summary=summary,
+        raw_evidence_text=extracted_text,
+        result_payload={"ocr_analysis": ocr_result},
+        base_risk_level=base_risk,
+    )
+    return {**dna_bundle, "ocr_analysis": ocr_result}
+
+
+@router.get("/analyses/my")
+def my_analyses(
+    username: Annotated[str, Depends(require_demo_user)],
+    db: Annotated[Session, Depends(get_db)],
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Return ONLY the authenticated user's own saved Resource analyses."""
+    try:
+        total = db.scalar(
+            select(func.count()).select_from(AnalysisRecord).where(AnalysisRecord.owner_username == username)
+        ) or 0
+        rows = db.scalars(
+            select(AnalysisRecord)
+            .where(AnalysisRecord.owner_username == username)
+            .order_by(AnalysisRecord.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        ).all()
+    except SQLAlchemyError:
+        logger.exception("Failed to list analyses for user=%s", username)
+        raise HTTPException(status_code=503, detail="Analysis history is temporarily unavailable.")
+
+    return {
+        "analyses": [
+            {
+                "id": str(r.id),
+                "analysis_type": r.analysis_type,
+                "input_summary": r.input_summary,
+                "risk_level": r.risk_level,
+                "status": r.status,
+                "source_type": r.source_type,
+                "extracted_indicators": dict(r.extracted_indicators or {}),
+                "created_at": r.created_at.isoformat() if r.created_at else "",
+            }
+            for r in rows
+        ],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(rows) < total,
+    }
+
+
+@router.get("/analyses/{analysis_id}")
+def get_my_analysis_detail(
+    analysis_id: str,
+    username: Annotated[str, Depends(require_demo_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    try:
+        aid = uuid.UUID(analysis_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid analysis ID.")
+
+    row = db.scalar(
+        select(AnalysisRecord).where(
+            AnalysisRecord.id == aid,
+            AnalysisRecord.owner_username == username,
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Analysis record not found.")
+
+    return {
+        "id": str(row.id),
+        "analysis_type": row.analysis_type,
+        "input_summary": row.input_summary,
+        "risk_level": row.risk_level,
+        "status": row.status,
+        "source_type": row.source_type,
+        "extracted_indicators": dict(row.extracted_indicators or {}),
+        "result": row.result,
+        "created_at": row.created_at.isoformat() if row.created_at else "",
+    }

@@ -1,0 +1,106 @@
+.cyber-button {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  color: var(--button-ink, #ffedd3);
+  background: transparent;
+  font: inherit;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .5s ease;
+}
+
+.cyber-button::before,
+.cyber-button::after {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  content: "";
+}
+
+.cyber-button::before {
+  height: 2px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: var(--button-fill, #ffc506);
+  transition: transform .5s ease;
+}
+
+.cyber-button::after {
+  height: 0;
+  background: var(--button-fill, #ffc506);
+  transition: height .4s ease .1s;
+}
+
+.cyber-button__content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+
+.cyber-button:hover,
+.cyber-button:focus-visible {
+  color: var(--button-hover-ink, #1e1e2b);
+}
+
+.cyber-button:hover::before,
+.cyber-button:focus-visible::before {
+  transform: scaleX(1);
+}
+
+.cyber-button:hover::after,
+.cyber-button:focus-visible::after {
+  height: 100%;
+}
+
+.cyber-button:focus-visible {
+  outline: 3px solid var(--focus-ring, #536b47);
+  outline-offset: 3px;
+}
+
+.cyber-button:active:not(:disabled) {
+  color: var(--button-hover-ink, #1e1e2b);
+}
+
+.cyber-button:active:not(:disabled)::before { transform: scaleX(1); }
+.cyber-button:active:not(:disabled)::after { height: 100%; }
+
+.cyber-button:disabled,
+.cyber-button[aria-disabled="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.cyber-button:disabled::before,
+.cyber-button:disabled::after,
+.cyber-button[aria-disabled="true"]::before,
+.cyber-button[aria-disabled="true"]::after {
+  display: none;
+}
+
+@media (hover: none) {
+  .cyber-button:hover { color: var(--button-ink, #ffedd3); }
+  .cyber-button:hover::before { transform: scaleX(0); }
+  .cyber-button:hover::after { height: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cyber-button,
+  .cyber-button::before,
+  .cyber-button::after { transition-duration: .01ms; transition-delay: 0ms; }
+}

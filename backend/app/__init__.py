@@ -1,0 +1,1 @@
+"""CYBERCHINO NEPAL backend application."""

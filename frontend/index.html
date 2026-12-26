@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#121512" />
+    <meta name="description" content="CYBERCHINO NEPAL is being built to protect Nepali internet users from digital scams, phishing, impersonation, and privacy threats." />
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+    <script>
+      try {
+        const savedTheme = localStorage.getItem('cyberchino-theme')
+        const preferredTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        const theme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : preferredTheme
+        document.documentElement.dataset.theme = theme
+        document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f0e8' : '#121512'
+      } catch {
+        const theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        document.documentElement.dataset.theme = theme
+        document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f2f0e8' : '#121512'
+      }
+    </script>
+    <title>CYBERCHINO NEPAL — Digital Safety, Grounded Here</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
