@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     MetaData,
     String,
     Table,
@@ -138,11 +139,12 @@ class ScamReport(Base):
     __tablename__ = "scam_reports"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'reviewed', 'rejected')", name="ck_scam_reports_status"
+            "status IN ('published', 'pending', 'reviewed', 'rejected')", name="ck_scam_reports_status"
         ),
         Index("ix_scam_reports_status_created", "status", "created_at"),
         Index("ix_scam_reports_reporter_created", "reporter_id", "created_at"),
         Index("ix_scam_reports_reporter_username_created", "reporter_username", "created_at"),
+        Index("ix_scam_reports_content_hash", "content_hash"),
         Index("ix_scam_reports_district", "district"),
         {"schema": "public"},
     )
@@ -165,11 +167,14 @@ class ScamReport(Base):
     )
     district: Mapped[str | None] = mapped_column(String(120))
     incident_date: Mapped[str | None] = mapped_column(String(32))
+    suspicious_message: Mapped[str | None] = mapped_column(Text)
+    additional_context: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str | None] = mapped_column(String(64))
     # Metadata and storage object paths only; uploaded binary content belongs in object storage.
     evidence_metadata: Mapped[dict[str, Any]] = mapped_column(
         MutableDict.as_mutable(JSONB), nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
-    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'pending'"))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'published'"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -263,6 +268,82 @@ class ScamDnaDemoIncident(Base):
         String(40), nullable=False, server_default=text("'v1'")
     )
     incident_date: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CommunityReaction(Base):
+    """Real helpful reaction on a published community report."""
+
+    __tablename__ = "community_reactions"
+    __table_args__ = (
+        UniqueConstraint("report_id", "username", name="uq_community_reactions_report_user"),
+        Index("ix_community_reactions_report", "report_id"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("public.scam_reports.id", name="fk_community_reactions_report", ondelete="CASCADE"),
+        nullable=False,
+    )
+    username: Mapped[str] = mapped_column(String(80), nullable=False)
+    reaction_type: Mapped[str] = mapped_column(
+        String(24), nullable=False, server_default=text("'helpful'")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CommunityComment(Base):
+    """Real user comment on a published community report."""
+
+    __tablename__ = "community_comments"
+    __table_args__ = (
+        Index("ix_community_comments_report_created", "report_id", "created_at"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("public.scam_reports.id", name="fk_community_comments_report", ondelete="CASCADE"),
+        nullable=False,
+    )
+    author_username: Mapped[str] = mapped_column(String(80), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CommunityAbuseFlag(Base):
+    """User report-abuse flag for inappropriate community posts."""
+
+    __tablename__ = "community_abuse_flags"
+    __table_args__ = (
+        UniqueConstraint("report_id", "reporter_username", name="uq_community_abuse_report_user"),
+        Index("ix_community_abuse_report", "report_id"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("public.scam_reports.id", name="fk_community_abuse_report", ondelete="CASCADE"),
+        nullable=False,
+    )
+    reporter_username: Mapped[str] = mapped_column(String(80), nullable=False)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -399,4 +480,92 @@ class ReportReview(Base):
     report: Mapped[ScamReport] = relationship(back_populates="reviews")
     reviewer: Mapped[Profile] = relationship(
         back_populates="report_reviews", foreign_keys=[reviewer_id]
+    )
+
+
+class Subscription(Base):
+    """User subscription and payment verification record."""
+
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        CheckConstraint(
+            "plan_type IN ('free', 'premium_monthly', 'premium_yearly')",
+            name="ck_subscriptions_plan_type",
+        ),
+        CheckConstraint(
+            "status IN ('inactive', 'pending', 'active', 'expired', 'cancelled', 'failed')",
+            name="ck_subscriptions_status",
+        ),
+        Index("ix_subscriptions_username_status", "username", "status"),
+        Index("ix_subscriptions_username_created", "username", "created_at"),
+        UniqueConstraint("payment_reference", name="uq_subscriptions_payment_reference"),
+        UniqueConstraint("idempotency_key", name="uq_subscriptions_idempotency_key"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    username: Mapped[str] = mapped_column(String(80), nullable=False)
+    plan_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'pending'"))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payment_provider: Mapped[str | None] = mapped_column(String(24))
+    payment_reference: Mapped[str | None] = mapped_column(String(120))
+    amount_npr: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, server_default=text("'NPR'"))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    provider_payload: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ScanUsageCounter(Base):
+    """Atomic per-user monthly scan usage counter keyed by Asia/Kathmandu YYYY-MM."""
+
+    __tablename__ = "scan_usage_counters"
+    __table_args__ = (
+        UniqueConstraint("username", "billing_period", name="uq_scan_usage_user_period"),
+        Index("ix_scan_usage_user_period", "username", "billing_period"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    username: Mapped[str] = mapped_column(String(80), nullable=False)
+    billing_period: Mapped[str] = mapped_column(String(7), nullable=False)
+    scans_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ScanIdempotencyKey(Base):
+    """Idempotency records preventing duplicate analyzer submissions from consuming extra scans."""
+
+    __tablename__ = "scan_idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint("username", "idempotency_key", name="uq_scan_idempotency_user_key"),
+        Index("ix_scan_idempotency_created", "created_at"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    username: Mapped[str] = mapped_column(String(80), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    analysis_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    response_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

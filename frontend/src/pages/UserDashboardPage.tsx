@@ -14,7 +14,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { CyberButton } from '../components/CyberButton'
-import { getDemoDashboard, type DemoUser } from '../lib/demoApi'
+import { getBillingStatus, getDemoDashboard, type BillingStatus, type DemoUser } from '../lib/demoApi'
 import './UserDashboardPage.css'
 
 type DashboardData = Awaited<ReturnType<typeof getDemoDashboard>>
@@ -28,6 +28,7 @@ export function UserDashboardPage({ user }: { user: DemoUser }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
+  const [billing, setBilling] = useState<BillingStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>('all')
@@ -39,8 +40,14 @@ export function UserDashboardPage({ user }: { user: DemoUser }) {
     setLoading(true)
     setError('')
     try {
-      const result = await getDemoDashboard(controller.signal)
-      if (!controller.signal.aborted) setData(result)
+      const [result, billingRes] = await Promise.all([
+        getDemoDashboard(controller.signal),
+        getBillingStatus(controller.signal).catch(() => null),
+      ])
+      if (!controller.signal.aborted) {
+        setData(result)
+        setBilling(billingRes)
+      }
     } catch (failure) {
       if (!controller.signal.aborted) {
         setError(failure instanceof Error ? failure.message : 'Dashboard could not be loaded.')
@@ -153,7 +160,31 @@ export function UserDashboardPage({ user }: { user: DemoUser }) {
               </div>
               <div className="dash-session-card__row">
                 <span>Report storage</span>
-                <strong>SESSION MEMORY</strong>
+                <strong>POSTGRESQL</strong>
+              </div>
+              {billing && (
+                <div className="dash-session-card__row">
+                  <span>Plan &amp; quota</span>
+                  <strong>
+                    {billing.is_premium
+                      ? `${billing.plan_name.toUpperCase()} · UNLIMITED`
+                      : `FREE · ${billing.scans_used}/${billing.monthly_scan_limit ?? 3} USED`}
+                  </strong>
+                </div>
+              )}
+              {billing && (
+                <div className="dash-session-card__row">
+                  <span>{billing.is_premium ? 'Expires' : 'Resets (NPT)'}</span>
+                  <strong>
+                    {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Kathmandu' }).format(new Date(billing.is_premium && billing.expires_at ? billing.expires_at : billing.next_reset_at))}
+                  </strong>
+                </div>
+              )}
+              <div className="dash-session-card__row">
+                <span>Subscription</span>
+                <a className="dash-quiet-link" href="/business">
+                  {billing?.is_premium ? 'Manage plan' : 'Upgrade to Premium'} <ArrowRight size={12} aria-hidden="true" />
+                </a>
               </div>
             </aside>
           </header>
@@ -432,7 +463,7 @@ export function UserDashboardPage({ user }: { user: DemoUser }) {
         </div>
       </main>
       <footer className="site-footer">
-        <a className="footer-brand" href="/">CYBERCHINO <span>NEPAL</span></a>
+        <a className="footer-brand" href="/">CYBERCHINO</a>
         <span>CYBERSECURITY / DIGITAL SAFETY</span>
         <a className="footer-top" href="/#top">BACK TO TOP ↑</a>
       </footer>

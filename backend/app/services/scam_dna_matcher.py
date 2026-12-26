@@ -49,6 +49,8 @@ class DnaRecord:
     extracted_indicators: dict[str, Any]
     is_demo: bool
     summary: str = ""
+    source_kind: str = "verified_incident"  # verified_incident | community_unverified | own_analysis | demo_sample
+    source_risk_level: str | None = None
 
 
 def _indicator_set(record: DnaRecord, key: str) -> set[str]:
@@ -177,6 +179,8 @@ def compare_dna_pair(source: DnaRecord, candidate: DnaRecord) -> dict[str, Any]:
         "candidate_code": candidate.code,
         "candidate_title": candidate.title,
         "candidate_is_demo": candidate.is_demo,
+        "candidate_source_kind": candidate.source_kind,
+        "candidate_risk_level": candidate.source_risk_level,
         "exact_matches": exact_matches,
         "exact_score": exact_score,
         "similarity_matches": sim_matches,
@@ -184,6 +188,12 @@ def compare_dna_pair(source: DnaRecord, candidate: DnaRecord) -> dict[str, Any]:
         "has_exact_match": has_exact,
         "has_similarity_match": has_similarity,
         "connected": has_exact or has_similarity,
+        "match_method": (
+            "exact_and_similarity" if (has_exact and has_similarity)
+            else "exact_identifier" if has_exact
+            else "pattern_similarity" if has_similarity
+            else "none"
+        ),
         "caveat": (
             "Pattern and identifier matches are signals for review, not proof of "
             "fraud probability or that two incidents share the same perpetrator."
@@ -359,21 +369,22 @@ def build_dna_graph(
 
 
 def assess_match_risk(comparisons: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute transparent, explainable risk level from actual independent DNA matches.
+    """Compute evidence-aware risk level from independent DNA matches and source provenance.
 
     Rules:
-    - No connected incidents -> level 'none'
-    - Similarity matches only (no exact identifiers) -> 'low' (category alone never produces 'high')
-    - 1 unique exact identifier type matched -> 'high'
-    - 2+ unique exact identifier types matched (or 1 exact type across 2+ independent incidents) -> 'critical'
-    - Never double-counts the same underlying identifier across comparisons.
-    - Never reports a fraud probability or fake numerical score.
+    - No connected incidents -> 'none' ('no_match')
+    - Match ONLY to user's own neutral/unknown prior analysis -> 'none' ('own_neutral_history')
+    - Exact match to verified historical incident or confirmed malicious record -> 'high' (or 'critical' if 2+ unique exact types or 2+ verified incidents)
+    - Strong similarity match (>=60 score and >=3 attributes) to verified incident -> 'high' ('strong_verified_similarity')
+    - Exact match ONLY to unverified community report -> 'medium' ('exact_unverified_community' — Suspicious / Needs Verification)
+    - Similarity-only match -> 'medium' (strong) or 'low' (partial), never 'critical'
     """
     connected = [c for c in comparisons if c.get("connected")]
     if not connected:
         return {
             "level": "none",
             "label": "No Match Found",
+            "match_basis": "no_match",
             "headline": "No matching incident found in our current scam intelligence database.",
             "explanation": (
                 "This does not guarantee that the activity is safe. Our database may not contain every reported scam."
@@ -386,60 +397,131 @@ def assess_match_risk(comparisons: list[dict[str, Any]]) -> dict[str, Any]:
             "uses_synthetic_samples": False,
         }
 
-    unique_exact_ids: set[str] = set()
-    unique_exact_types: set[str] = set()
-    exact_incident_ids: set[str] = set()
-    sim_only_incident_ids: set[str] = set()
+    verified_exact_ids: set[str] = set()
+    verified_exact_types: set[str] = set()
+    verified_exact_incidents: set[str] = set()
+    unverified_exact_ids: set[str] = set()
+    unverified_exact_incidents: set[str] = set()
+    all_exact_ids: set[str] = set()
+    all_exact_types: set[str] = set()
+    all_exact_incidents: set[str] = set()
+    sim_only_incidents: set[str] = set()
+    own_neutral_only = True
     uses_synthetic = False
     reasons: list[str] = []
 
     for comp in connected:
         if comp.get("candidate_is_demo"):
             uses_synthetic = True
+        src_kind = comp.get("candidate_source_kind") or "verified_incident"
+        src_risk = (comp.get("candidate_risk_level") or "").lower()
+        is_own_neutral = src_kind == "own_analysis" and src_risk not in {"high", "critical"}
+        is_verified_malicious = src_kind == "verified_incident" or (
+            src_kind == "own_analysis" and src_risk in {"high", "critical"}
+        )
+
+        if not is_own_neutral:
+            own_neutral_only = False
+
         exact_list = comp.get("exact_matches", [])
         if exact_list:
-            exact_incident_ids.add(comp["candidate_id"])
+            all_exact_incidents.add(comp["candidate_id"])
             for m in exact_list:
                 key = f"{m['attribute']}:{m['value']}"
-                if key not in unique_exact_ids:
-                    unique_exact_ids.add(key)
-                    unique_exact_types.add(m["attribute"])
+                all_exact_ids.add(key)
+                all_exact_types.add(m["attribute"])
+                if key not in reasons:
                     reasons.append(f"{m['label']}: {m['value']}")
-        elif comp.get("has_similarity_match"):
-            sim_only_incident_ids.add(comp["candidate_id"])
+                if is_verified_malicious:
+                    verified_exact_ids.add(key)
+                    verified_exact_types.add(m["attribute"])
+                    verified_exact_incidents.add(comp["candidate_id"])
+                elif src_kind == "community_unverified":
+                    unverified_exact_ids.add(key)
+                    unverified_exact_incidents.add(comp["candidate_id"])
+        elif comp.get("has_similarity_match") and not is_own_neutral:
+            sim_only_incidents.add(comp["candidate_id"])
 
-    n_types = len(unique_exact_types)
-    n_exact_incidents = len(exact_incident_ids)
-    n_sim_only = len(sim_only_incident_ids)
+    if own_neutral_only:
+        return {
+            "level": "none",
+            "label": "Previously Checked (No Prior Threat)",
+            "match_basis": "own_neutral_history",
+            "headline": "This item matches your own earlier check, which had no confirmed threat indicators.",
+            "explanation": (
+                "Matching your own neutral analysis history does not increase risk, and does not guarantee safety."
+            ),
+            "reasons": reasons,
+            "unique_exact_identifiers": sorted(all_exact_ids),
+            "unique_exact_types": sorted(all_exact_types),
+            "matched_incident_count": len(connected),
+            "exact_match_incident_count": len(all_exact_incidents),
+            "similarity_only_incident_count": 0,
+            "uses_synthetic_samples": uses_synthetic,
+        }
 
-    if n_types >= 2 or (n_types == 1 and n_exact_incidents >= 2):
+    n_ver_types = len(verified_exact_types)
+    n_ver_incidents = len(verified_exact_incidents)
+    n_unver_incidents = len(unverified_exact_incidents)
+    strong_verified_sim = any(
+        (comp.get("candidate_source_kind") == "verified_incident")
+        and comp.get("has_similarity_match")
+        and comp.get("similarity_score", 0) >= 60
+        and len(comp.get("similarity_matches", [])) >= 3
+        for comp in connected
+    )
+
+    if n_ver_types >= 2 or (n_ver_types == 1 and n_ver_incidents >= 2):
         level = "critical"
         label = "Critical"
-    elif n_types == 1:
+        match_basis = "exact_verified_identifier"
+    elif n_ver_types == 1:
         level = "high"
         label = "High"
-    elif n_sim_only >= 1:
-        # Category/tactics alone can NEVER trigger High or Critical.
+        match_basis = "exact_verified_identifier"
+    elif strong_verified_sim:
+        level = "high"
+        label = "High (Strong Verified Pattern Match)"
+        match_basis = "strong_verified_similarity"
+    elif n_unver_incidents >= 1:
+        level = "medium"
+        label = "Suspicious / Needs Verification"
+        match_basis = "exact_unverified_community"
+    elif sim_only_incidents:
         has_strong_sim = any(
-            len(comp.get("similarity_matches", [])) >= 3 for comp in connected
+            (comp.get("candidate_source_kind") != "own_analysis" or (comp.get("candidate_risk_level") or "") in {"high", "critical"})
+            and (len(comp.get("similarity_matches", [])) >= 3 or comp.get("similarity_score", 0) >= 45)
+            for comp in connected
         )
         level = "medium" if has_strong_sim else "low"
         label = "Medium" if has_strong_sim else "Low"
+        match_basis = "similarity_only"
     else:
         level = "none"
         label = "No Match Found"
+        match_basis = "no_match"
 
-    if n_types >= 1:
-        type_names = ", ".join(t.replace("_", " ") for t in sorted(unique_exact_types))
+    if match_basis == "exact_verified_identifier":
+        type_names = ", ".join(t.replace("_", " ") for t in sorted(verified_exact_types))
         explanation = (
-            f"Exact identifier match found ({type_names}) across {n_exact_incidents} "
-            f"previously recorded {'incident' if n_exact_incidents == 1 else 'incidents'}. "
-            "Exact matches carry higher weight than general similarity."
+            f"Exact identifier match ({type_names}) against {n_ver_incidents} verified malicious "
+            f"{'incident' if n_ver_incidents == 1 else 'incidents'}. Exact matches carry primary evidentiary weight."
+        )
+    elif match_basis == "strong_verified_similarity":
+        explanation = (
+            "Strong multi-attribute pattern similarity (>=60 score across >=3 attributes) with a verified "
+            "malicious historical incident. Pattern similarity is strong supporting evidence, not proof of common ownership."
+        )
+    elif match_basis == "exact_unverified_community":
+        explanation = (
+            f"Exact identifier match found in {n_unver_incidents} unverified community-submitted "
+            f"{'report' if n_unver_incidents == 1 else 'reports'}. Marked Suspicious / Needs Verification — "
+            "unverified community submissions alone are not treated as confirmed malicious intelligence."
         )
     else:
         explanation = (
-            f"No exact phone number, domain, email, or payment ID matched, but {n_sim_only} "
-            f"earlier {'incident shares' if n_sim_only == 1 else 'incidents share'} similar scam patterns "
+            f"No exact phone number, domain, email, or payment ID matched, but {len(sim_only_incidents)} "
+            f"historical {'incident shares' if len(sim_only_incidents) == 1 else 'incidents share'} similar scam patterns "
             "(such as category, tactics, or target audience). Treat this as supporting context only."
         )
 
@@ -449,17 +531,18 @@ def assess_match_risk(comparisons: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "level": level,
         "label": label,
+        "match_basis": match_basis,
         "headline": (
             "Based on our Scam DNA intelligence research, we found similarities with previously "
             "reported scam incidents. This activity may be a scam."
         ),
         "explanation": explanation,
         "reasons": reasons,
-        "unique_exact_identifiers": sorted(unique_exact_ids),
-        "unique_exact_types": sorted(unique_exact_types),
+        "unique_exact_identifiers": sorted(all_exact_ids),
+        "unique_exact_types": sorted(all_exact_types),
         "matched_incident_count": len(connected),
-        "exact_match_incident_count": n_exact_incidents,
-        "similarity_only_incident_count": n_sim_only,
+        "exact_match_incident_count": len(all_exact_incidents),
+        "similarity_only_incident_count": len(sim_only_incidents),
         "uses_synthetic_samples": uses_synthetic,
     }
 

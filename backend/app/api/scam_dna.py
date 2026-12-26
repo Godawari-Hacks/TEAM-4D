@@ -26,6 +26,7 @@ from app.services.scam_dna_matcher import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/scam-dna", tags=["scam-dna"])
+_ELIGIBLE_PUBLIC_STATUSES = ("published", "reviewed")
 
 
 def _ensure_report_dna(db: Session, report: ScamReport) -> ScamDNA:
@@ -111,7 +112,7 @@ def scam_dna_archive(db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
         rows = db.execute(
             select(ScamReport, ScamDNA)
             .join(ScamDNA, ScamDNA.report_id == ScamReport.id)
-            .where(ScamReport.status == "reviewed")
+            .where(ScamReport.status.in_(_ELIGIBLE_PUBLIC_STATUSES))
             .order_by(ScamReport.created_at.desc())
         ).all()
     except SQLAlchemyError:
@@ -180,7 +181,7 @@ def get_real_scam_dna_network(
         reviewed_rows = db.execute(
             select(ScamReport, ScamDNA)
             .join(ScamDNA, ScamDNA.report_id == ScamReport.id)
-            .where(ScamReport.status == "reviewed")
+            .where(ScamReport.status.in_(_ELIGIBLE_PUBLIC_STATUSES))
             .order_by(ScamReport.created_at.desc())
         ).all()
 
@@ -411,7 +412,7 @@ def get_report_dna_graph(
                 select(ScamReport, ScamDNA)
                 .join(ScamDNA, ScamDNA.report_id == ScamReport.id)
                 .where(
-                    ScamReport.status == "reviewed",
+                    ScamReport.status.in_(_ELIGIBLE_PUBLIC_STATUSES),
                     ScamReport.id != target_report.id,
                 )
             ).all()
@@ -535,7 +536,7 @@ def analyze_against_scam_dna(
         genuine_rows = db.execute(
             select(ScamReport, ScamDNA)
             .join(ScamDNA, ScamDNA.report_id == ScamReport.id)
-            .where(ScamReport.status == "reviewed")
+            .where(ScamReport.status.in_(_ELIGIBLE_PUBLIC_STATUSES))
             .order_by(ScamReport.created_at.desc())
         ).all()
         genuine_pool = [_report_to_dna_record(r, d) for r, d in genuine_rows]

@@ -629,7 +629,7 @@ export function ScamDnaPage() {
         </div>
       </main>
       <footer className="site-footer">
-        <a className="footer-brand" href="/">CYBERCHINO <span>NEPAL</span></a>
+        <a className="footer-brand" href="/">CYBERCHINO</a>
         <span>CYBERSECURITY / DIGITAL SAFETY</span>
         <a className="footer-top" href="/#top">BACK TO TOP ↑</a>
       </footer>

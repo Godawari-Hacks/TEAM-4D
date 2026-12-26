@@ -25,11 +25,14 @@ class Settings(BaseSettings):
     demo_sujal_password: SecretStr = SecretStr("")
     demo_session_secret: SecretStr = SecretStr("")
     demo_session_ttl_seconds: int = 3600
-    ai_provider: str = "openai"
-    ai_model: str = "gpt-4.1-mini"
+    ai_provider: str = "groq"
+    ai_model: str = "llama-3.3-70b-versatile"
     ai_api_key: SecretStr = SecretStr("")
-    ai_base_url: str = "https://api.openai.com/v1"
+    ai_base_url: str = "https://api.groq.com/openai/v1"
     ai_request_timeout_seconds: int = 35
+    groq_api_key: SecretStr = SecretStr("")
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
     # Optional real external security & OCR integrations (never exposed to frontend)
     google_safe_browsing_api_key: SecretStr = SecretStr("")
     virustotal_api_key: SecretStr = SecretStr("")
@@ -37,6 +40,13 @@ class Settings(BaseSettings):
     tesseract_cmd: str = ""
     evidence_storage_dir: str = str(Path(__file__).resolve().parents[2] / "storage" / "evidence")
     max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB per image
+    # Optional Nepal payment gateway credentials (never exposed to frontend)
+    esewa_merchant_code: str = ""
+    esewa_secret_key: SecretStr = SecretStr("")
+    esewa_base_url: str = "https://rc-epay.esewa.com.np"
+    khalti_secret_key: SecretStr = SecretStr("")
+    khalti_base_url: str = "https://a.khalti.com"
+    frontend_base_url: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(env_file=BACKEND_ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 

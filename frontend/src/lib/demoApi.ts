@@ -264,6 +264,34 @@ export interface RealUrlAnalysis {
   page_title: string | null
   tls_valid: boolean | null
   redirects: string[]
+  redirect_hops?: Array<{ from: string; to: string; destination_hostname?: string; status_code: number; classification: string }>
+  destination_hostnames?: string[]
+  rdap_domain?: {
+    status: string
+    domain?: string
+    registration_date?: string | null
+    expiration_date?: string | null
+    domain_age_days?: number | null
+    registrar?: string | null
+    detail?: string
+  }
+  hosting_info?: {
+    status: string
+    ip?: string
+    reverse_dns?: string | null
+    network_name?: string | null
+    country?: string | null
+    cidr_or_handle?: string | null
+    owner?: string | null
+    detail?: string
+  }
+  tls_details?: {
+    issuer?: string | null
+    subject_cn?: string | null
+    not_before?: string | null
+    not_after?: string | null
+    san_count?: number
+  } | null
   signals: Array<{ severity: string; code: string; message: string }>
   threat_intel: {
     any_configured: boolean
@@ -271,13 +299,29 @@ export interface RealUrlAnalysis {
     checks: Array<{ provider: string; status: string; detail?: string; threats?: string[] }>
   }
   risk_level: string
+  assessment_category?: string
+  assessment_summary?: string
+  detection_confidence?: string
+  checks_unavailable?: string[]
+  reputation_coverage?: {
+    external_feeds_configured: boolean
+    external_feeds_status: string
+    note: string
+  }
   recommendations: string[]
+  visual_analytics?: {
+    risk_index: number | null
+    risk_index_label: string
+    signal_bars: Array<{ label: string; value: number | null; status?: string; detail: string }>
+    radar_axes: Array<{ axis: string; value: number }>
+  }
   safety_note: string
 }
 
 export interface RealOcrAnalysis {
   ocr_status: 'completed' | 'low_confidence' | 'unavailable' | 'error'
   ocr_engine: string | null
+  ocr_confidence?: number | null
   extracted_text: string
   fields: {
     provider: string | null
@@ -286,11 +330,90 @@ export interface RealOcrAnalysis {
     dates: string[]
     times: string[]
     phones: string[]
+    senders?: string[]
+    recipients?: string[]
     visible_status: string[]
     inconsistencies: string[]
+    field_completeness_pct?: number
+    present_fields_count?: number
+    total_expected_fields?: number
   } | null
   error: string | null
   verification_warning: string
+}
+
+export interface BillingStatus {
+  username: string
+  plan: 'free' | 'premium_monthly' | 'premium_yearly'
+  plan_name: string
+  is_premium: boolean
+  subscription_status: 'inactive' | 'pending' | 'active' | 'expired' | 'cancelled' | 'failed'
+  expires_at: string | null
+  monthly_scan_limit: number | null
+  scans_used: number
+  scans_remaining: number | null
+  billing_period: string
+  timezone: string
+  next_reset_at: string
+}
+
+export interface BillingPlan {
+  id: 'free' | 'premium_monthly' | 'premium_yearly'
+  name: string
+  amount_npr: number
+  currency: string
+  interval: 'month' | 'year'
+  monthly_scan_limit: number | null
+  monthly_equivalent_npr?: number
+  annual_savings_npr?: number
+  recommended?: boolean
+  features: string[]
+}
+
+export interface BillingProviderInfo {
+  provider: 'esewa' | 'khalti'
+  label: string
+  configured: boolean
+  note: string
+}
+
+export interface BillingPlansResponse {
+  currency: string
+  timezone: string
+  plans: BillingPlan[]
+  providers: { esewa: BillingProviderInfo; khalti: BillingProviderInfo }
+}
+
+export function getBillingPlans(signal?: AbortSignal) {
+  return request<BillingPlansResponse>('/api/billing/plans', { signal })
+}
+
+export function getBillingStatus(signal?: AbortSignal) {
+  return request<BillingStatus>('/api/billing/status', { signal })
+}
+
+export function startBillingCheckout(planType: 'premium_monthly' | 'premium_yearly', provider: 'esewa' | 'khalti', idempotencyKey?: string) {
+  return request<{
+    subscription_id: string
+    payment_reference: string
+    provider: 'esewa' | 'khalti'
+    status: string
+    amount_npr: number
+    currency: string
+    checkout_url?: string
+    method?: 'POST_FORM' | 'REDIRECT'
+    form_fields?: Record<string, string>
+  }>('/api/billing/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ plan_type: planType, provider, idempotency_key: idempotencyKey }),
+  })
+}
+
+export function verifyBillingPayment(body: { provider: 'esewa' | 'khalti'; payment_reference: string; encoded_data?: string; pidx?: string }) {
+  return request<{ verified: boolean; already_processed?: boolean; subscription_status: string; billing: BillingStatus }>('/api/billing/verify', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 export interface RealAnalysisBundle {
@@ -298,6 +421,14 @@ export interface RealAnalysisBundle {
   saved_to_history: boolean
   analysis_type: 'url' | 'qr' | 'payment_screenshot'
   risk_level: string
+  billing?: BillingStatus
+  risk_breakdown?: {
+    final_risk_level: string
+    base_risk_level: string
+    scam_dna_risk_level: string
+    scam_dna_match_basis: string
+    formula_explanation: string
+  }
   extracted_indicators: {
     phones: string[]
     domains: string[]
@@ -326,6 +457,32 @@ export interface RealAnalysisBundle {
     note: string
   }
   ocr_analysis?: RealOcrAnalysis
+  duplicate_txn_refs?: string[]
+  visual_analytics?: {
+    risk_index: number | null
+    risk_index_label: string
+    signal_bars: Array<{ label: string; value: number | null; status?: string; detail: string }>
+    radar_axes?: Array<{ axis: string; value: number }>
+    indicator_categories?: Array<{ label: string; count: number }>
+    ocr_confidence?: number | null
+    field_completeness_pct?: number
+  }
+}
+
+export interface SavedAnalysisSummary {
+  id: string
+  analysis_type: string
+  input_summary: string
+  risk_level: string
+  status: string
+  created_at: string
+}
+
+export function getMyAnalyses(limit = 6, offset = 0, signal?: AbortSignal) {
+  return request<{ analyses: SavedAnalysisSummary[]; total: number }>(
+    `/api/analyses/my?limit=${limit}&offset=${offset}`,
+    { signal },
+  )
 }
 
 export function analyzeUrlReal(url: string, signal?: AbortSignal) {
@@ -371,14 +528,87 @@ export function getRealScamDnaNetwork(focusId?: string, signal?: AbortSignal) {
   )
 }
 
-export function getPublicReviewedReports(limit = 20, offset = 0, signal?: AbortSignal) {
-  const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+export function getPublicReviewedReports(
+  limit = 20,
+  offset = 0,
+  signal?: AbortSignal,
+  category = 'all',
+  q = '',
+) {
+  const qs = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    category,
+    q,
+  })
   return request<{
     reports: CommunityReport[]
     total: number
     has_more: boolean
     notice: string
   }>(`/api/community/reports/public?${qs.toString()}`, { signal })
+}
+
+export interface CommunityStats {
+  total_reports: number
+  total_helpful: number
+  total_comments: number
+  categories: Array<{ name: string; count: number }>
+}
+
+export function getCommunityStats(signal?: AbortSignal) {
+  return request<CommunityStats>('/api/community/stats', { signal })
+}
+
+export function toggleHelpfulReaction(reportId: string) {
+  return request<{ report_id: string; helpful_count: number; user_reacted: boolean }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}/react`,
+    { method: 'POST' },
+  )
+}
+
+export interface CommunityCommentItem {
+  id: string
+  author_alias: string
+  author_initials: string
+  body: string
+  can_delete?: boolean
+  created_at: string
+}
+
+export function getReportComments(reportId: string, signal?: AbortSignal) {
+  return request<{ comments: CommunityCommentItem[] }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}/comments`,
+    { signal },
+  )
+}
+
+export function addReportComment(reportId: string, body: string) {
+  return request<{ comment: CommunityCommentItem; comment_count: number }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}/comments`,
+    { method: 'POST', body: JSON.stringify({ body }) },
+  )
+}
+
+export function deleteReportComment(reportId: string, commentId: string) {
+  return request<{ deleted: boolean; comment_id: string; comment_count: number }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}/comments/${encodeURIComponent(commentId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function deleteCommunityReport(reportId: string) {
+  return request<{ deleted: boolean; report_id: string }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function flagCommunityReport(reportId: string, reason: string) {
+  return request<{ report_id: string; flagged: boolean; message: string }>(
+    `/api/community/reports/${encodeURIComponent(reportId)}/flag`,
+    { method: 'POST', body: JSON.stringify({ reason }) },
+  )
 }
 
 export async function submitCommunityReportWithEvidence(formData: FormData) {
@@ -389,7 +619,19 @@ export async function submitCommunityReportWithEvidence(formData: FormData) {
   })
   const body = await response.json().catch(() => ({})) as { detail?: string }
   if (!response.ok) throw new Error(body.detail ?? `Request failed (${response.status})`)
-  return body as { report: CommunityReport; message: string }
+  return body as {
+    report: CommunityReport
+    dna_summary?: { category: string; connected_reports: number; exact_edges: number }
+    message: string
+  }
+}
+
+export interface CommunityAttachment {
+  filename: string
+  display_name: string
+  content_type: string
+  size_bytes: number
+  preview_url: string
 }
 
 export interface CommunityReport {
@@ -398,8 +640,27 @@ export interface CommunityReport {
   scam_type: string
   platform: string
   district: string
+  incident_date?: string
   description: string
-  status: 'pending' | 'reviewed' | 'rejected'
+  suspicious_message?: string
+  additional_context?: string
+  suspicious_identifiers?: {
+    urls: string[]
+    phones: string[]
+    emails: string[]
+    payment_ids: string[]
+  }
+  status: 'published' | 'pending' | 'reviewed' | 'rejected'
+  verification_label?: string
+  reporter_alias?: string
+  reporter_initials?: string
+  is_owner?: boolean
+  evidence_count?: number
+  attachments?: CommunityAttachment[]
+  helpful_count?: number
+  comment_count?: number
+  user_reacted?: boolean
+  flag_count?: number
   created_at: string
 }
 

@@ -1,0 +1,431 @@
+.business-page {
+  --biz-bg: #111411;
+  --biz-surface: #171b16;
+  --biz-surface-hi: #1d221c;
+  --biz-line: rgba(236, 238, 231, 0.14);
+  --biz-line-strong: rgba(236, 238, 231, 0.28);
+  --biz-text: #eceee7;
+  --biz-muted: #9da397;
+  --biz-accent: #c5e86c;
+  --biz-accent-ink: #111411;
+}
+
+[data-theme='light'] .business-page {
+  --biz-bg: #f2f0e8;
+  --biz-surface: #e8e6dc;
+  --biz-surface-hi: #fbfaf5;
+  --biz-line: rgba(26, 30, 24, 0.14);
+  --biz-line-strong: rgba(26, 30, 24, 0.28);
+  --biz-text: #1a1e18;
+  --biz-muted: #53594f;
+  --biz-accent: #4c643e;
+  --biz-accent-ink: #f7f7f1;
+}
+
+.biz-shell {
+  width: min(1160px, calc(100% - 2.5rem));
+  margin: 0 auto;
+  padding: 2.5rem 0 5rem;
+  color: var(--biz-text);
+  display: grid;
+  gap: 4.5rem;
+}
+
+.biz-limit-banner {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+  border: 1px solid #d4945a;
+  background: color-mix(in srgb, #d4945a 10%, var(--biz-surface));
+}
+
+.biz-limit-banner svg {
+  flex-shrink: 0;
+  color: #e4a870;
+  margin-top: 0.15rem;
+}
+
+.biz-limit-banner strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.biz-limit-banner p {
+  margin: 0.25rem 0 0;
+  font-size: 0.86rem;
+  color: var(--biz-muted);
+}
+
+.biz-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.85fr);
+  gap: 2.5rem;
+  align-items: end;
+  border-bottom: 1px solid var(--biz-line);
+  padding-bottom: 3rem;
+}
+
+.biz-eyebrow,
+.biz-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--biz-accent);
+  margin: 0 0 1rem;
+}
+
+.biz-eyebrow i {
+  width: 6px;
+  height: 6px;
+  background: var(--biz-accent);
+  display: inline-block;
+}
+
+.biz-title {
+  margin: 0;
+  font-size: clamp(2.35rem, 4.8vw, 4.25rem);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  font-weight: 500;
+}
+
+.biz-title em {
+  font-style: italic;
+  color: var(--biz-accent);
+}
+
+.biz-lede {
+  margin: 1.25rem 0 0;
+  max-width: 56ch;
+  color: var(--biz-muted);
+  font-size: 1rem;
+  line-height: 1.62;
+}
+
+.biz-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.2rem;
+  margin-top: 1.75rem;
+}
+
+.biz-quiet-link {
+  color: var(--biz-muted);
+  text-decoration: none;
+  font-size: 0.86rem;
+  border-bottom: 1px solid var(--biz-line);
+  padding-bottom: 0.15rem;
+}
+
+.biz-quiet-link:hover {
+  color: var(--biz-text);
+  border-color: var(--biz-accent);
+}
+
+.biz-status-strip {
+  border: 1px solid var(--biz-line-strong);
+  background: var(--biz-surface);
+  padding: 1.35rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.biz-status-strip__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--biz-muted);
+}
+
+.biz-pill {
+  border: 1px solid var(--biz-accent);
+  color: var(--biz-accent);
+  padding: 0.18rem 0.5rem;
+}
+
+.biz-status-metric strong {
+  display: block;
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.biz-status-metric span,
+.biz-status-foot {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--biz-muted);
+}
+
+.biz-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.2rem;
+  margin-bottom: 1.75rem;
+}
+
+.biz-section h2,
+.biz-final h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.8vw, 2.35rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.biz-provider-toggle {
+  display: inline-flex;
+  border: 1px solid var(--biz-line-strong);
+  background: var(--biz-surface);
+}
+
+.biz-provider-toggle button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--biz-muted);
+  padding: 0.55rem 0.95rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.biz-provider-toggle button.is-active {
+  background: var(--biz-accent);
+  color: var(--biz-accent-ink);
+  font-weight: 600;
+}
+
+.biz-provider-toggle small {
+  opacity: 0.72;
+  font-size: 0.68rem;
+  margin-left: 0.2rem;
+}
+
+.biz-gateway-notice,
+.biz-feedback {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1.05rem;
+  border: 1px solid var(--biz-line-strong);
+  background: var(--biz-surface);
+  font-size: 0.84rem;
+  color: var(--biz-muted);
+  margin-bottom: 1.25rem;
+}
+
+.biz-feedback--error {
+  border-color: #d47b6a;
+  color: #e69e90;
+}
+
+.biz-feedback--success {
+  border-color: var(--biz-accent);
+  color: var(--biz-accent);
+}
+
+.biz-plans-grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.16fr 0.92fr;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.biz-plan {
+  border: 1px solid var(--biz-line);
+  background: var(--biz-surface);
+  padding: 1.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  transition: border-color 0.22s ease, transform 0.22s ease;
+}
+
+.biz-plan:hover {
+  border-color: var(--biz-line-strong);
+  transform: translateY(-2px);
+}
+
+.biz-plan--featured {
+  border-color: var(--biz-accent);
+  background: var(--biz-surface-hi);
+}
+
+.biz-plan__tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--biz-muted);
+}
+
+.biz-plan__tag--accent {
+  color: var(--biz-accent);
+}
+
+.biz-plan__head h3 {
+  margin: 0.45rem 0 0;
+  font-size: 1.28rem;
+  font-weight: 500;
+}
+
+.biz-plan__price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.7rem 0 0.45rem;
+}
+
+.biz-plan__price strong {
+  font-size: 2.3rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.biz-plan__price span {
+  color: var(--biz-muted);
+  font-size: 0.88rem;
+}
+
+.biz-plan__head p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--biz-muted);
+  line-height: 1.5;
+}
+
+.biz-plan__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+  flex: 1;
+}
+
+.biz-plan__list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+  color: var(--biz-text);
+  line-height: 1.45;
+}
+
+.biz-plan__list svg {
+  flex-shrink: 0;
+  color: var(--biz-accent);
+  margin-top: 0.2rem;
+}
+
+.biz-plan__cta {
+  width: 100%;
+  justify-content: center;
+}
+
+.biz-plan__note {
+  font-size: 0.72rem;
+  color: var(--biz-muted);
+  text-align: center;
+}
+
+.biz-why-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 2.5rem;
+  border-top: 1px solid var(--biz-line);
+  padding-top: 3rem;
+}
+
+.biz-why-list {
+  display: grid;
+  gap: 1.35rem;
+}
+
+.biz-why-list > div {
+  border-bottom: 1px solid var(--biz-line);
+  padding-bottom: 1.15rem;
+}
+
+.biz-why-list strong {
+  display: block;
+  font-size: 0.98rem;
+  font-weight: 500;
+}
+
+.biz-why-list p {
+  margin: 0.35rem 0 0;
+  color: var(--biz-muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.biz-faq {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--biz-line);
+}
+
+.biz-faq-item {
+  border-bottom: 1px solid var(--biz-line);
+}
+
+.biz-faq-q {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--biz-text);
+  padding: 1.1rem 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  font-size: 0.98rem;
+  cursor: pointer;
+}
+
+.biz-faq-q svg {
+  transition: transform 0.22s ease;
+  color: var(--biz-muted);
+}
+
+.biz-faq-item.is-open .biz-faq-q svg {
+  transform: rotate(180deg);
+  color: var(--biz-accent);
+}
+
+.biz-faq-a {
+  margin: 0 0 1.15rem;
+  color: var(--biz-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  max-width: 72ch;
+}
+
+.biz-final {
+  border: 1px solid var(--biz-line-strong);
+  background: var(--biz-surface);
+  padding: 2.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+@media (max-width: 960px) {
+  .biz-hero,
+  .biz-plans-grid,
+  .biz-why-grid {
+    grid-template-columns: 1fr;
+  }
+}

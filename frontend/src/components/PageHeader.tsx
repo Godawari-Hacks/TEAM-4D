@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowDownRight, LogOut, ShieldCheck } from 'lucide-react'
+import { ArrowDownRight, LogOut } from 'lucide-react'
+import officialLogo from '../styles/logo.png'
 import PillNav from './PillNav.jsx'
 import { CyberButton } from './CyberButton'
 
@@ -38,9 +39,11 @@ export function PageHeader({ activeHref, theme, themeToggle, sessionReady = true
 
   return (
     <header className={`site-header${scrolled ? ' site-header--solid' : ''}`}>
-      <a className="brand-lockup" href="/" aria-label="CYBERCHINO NEPAL, home">
-        <span className="brand-mark" aria-hidden="true"><ShieldCheck size={20} strokeWidth={1.65} /></span>
-        <span className="brand-wordmark">CYBERCHINO <b>NEPAL</b></span>
+      <a className="brand-lockup" href="/" aria-label="CYBERCHINO, home">
+        <span className="brand-mark" aria-hidden="true">
+          <img src={officialLogo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+        </span>
+        <span className="brand-wordmark">CYBERCHINO</span>
       </a>
 
       <div className="main-nav-layout">

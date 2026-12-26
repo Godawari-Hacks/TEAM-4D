@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useGSAP } from '@gsap/react'
 import gsap from 'gsap'
-import { ArrowUp, ExternalLink, ShieldCheck, X } from 'lucide-react'
-import { askSafetyAssistant, type AssistantMessage } from '../lib/assistantApi'
+import { ArrowUp, ExternalLink, X } from 'lucide-react'
+import officialLogo from '../styles/logo.png'
+import { AssistantRequestError, streamSafetyAssistant, type AssistantMessage } from '../lib/assistantApi'
 import './DigitalSafetyAssistant.css'
-
-const QUICK_PROMPTS = [
-  'I got scammed. What should I do?',
-  'Report cybercrime in Nepal',
-  'Review a suspicious website address',
-  'Explain Scam DNA',
-  'Protect my online accounts',
-]
 
 const SAFE_LINKS = [
   'https://cyberbureau.nepalpolice.gov.np/report-cyber-crime/',
@@ -35,13 +28,14 @@ export function DigitalSafetyAssistant() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const openerRef = useRef<HTMLButtonElement>(null)
   const timelineRef = useRef<gsap.core.Timeline | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const isOpenRef = useRef(false)
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [isSending, setIsSending] = useState(false)
   const [error, setError] = useState('')
-  const [setupMessage, setSetupMessage] = useState('')
+  const [errorRetryable, setErrorRetryable] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
 
   useGSAP(() => {
@@ -81,13 +75,15 @@ export function DigitalSafetyAssistant() {
     return () => window.removeEventListener('cyberchino:open-assistant', onOpenRequest)
   }, [showPanel])
 
+  useEffect(() => () => abortRef.current?.abort(), [])
+
   useEffect(() => {
     if (isOpen) inputRef.current?.focus()
   }, [isOpen])
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-  }, [messages, isSending, error, setupMessage])
+  }, [messages, isSending, error])
 
   useEffect(() => {
     if (!isOpen) return
@@ -98,23 +94,46 @@ export function DigitalSafetyAssistant() {
     return () => window.removeEventListener('keydown', onKey)
   }, [isOpen, closePanel])
 
+  async function runStream(conversation: AssistantMessage[]) {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setError('')
+    setIsSending(true)
+    let accumulated = ''
+    setMessages([...conversation, { role: 'assistant', content: '' }])
+
+    try {
+      await streamSafetyAssistant(
+        conversation,
+        (delta) => {
+          accumulated += delta
+          setMessages([...conversation, { role: 'assistant', content: accumulated }])
+        },
+        controller.signal,
+      )
+      if (!accumulated.trim()) {
+        throw new AssistantRequestError('CYBERCHINO returned an empty response. Please try again.', true)
+      }
+      setMessages([...conversation, { role: 'assistant', content: accumulated }])
+    } catch (failure) {
+      if (controller.signal.aborted) return
+      setMessages(conversation)
+      const msg = failure instanceof Error ? failure.message : 'CYBERCHINO is temporarily unreachable. Please try again.'
+      const retryable = failure instanceof AssistantRequestError ? failure.retryable : true
+      setError(msg)
+      setErrorRetryable(retryable)
+    } finally {
+      if (!controller.signal.aborted) setIsSending(false)
+    }
+  }
+
   async function sendMessage(content: string) {
     const value = content.trim()
     if (!value || isSending) return
     const nextMessages: AssistantMessage[] = [...messages, { role: 'user', content: value }]
-    setMessages(nextMessages)
     setDraft('')
-    setError('')
-    setIsSending(true)
-    try {
-      const reply = await askSafetyAssistant(nextMessages)
-      setMessages([...nextMessages, { role: 'assistant', content: reply.answer, source: reply.source }])
-      setSetupMessage(reply.setup_message ?? '')
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not reach the assistant. Retry when the backend is available.')
-    } finally {
-      setIsSending(false)
-    }
+    await runStream(nextMessages)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -141,39 +160,43 @@ export function DigitalSafetyAssistant() {
   }
 
   function retryLastMessage() {
-    const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user')
-    if (!lastUserMessage || isSending) return
-    setError('')
-    setIsSending(true)
-    void askSafetyAssistant(messages).then((reply) => {
-      setMessages([...messages, { role: 'assistant', content: reply.answer, source: reply.source }])
-      setSetupMessage(reply.setup_message ?? '')
-    }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Retry failed.')).finally(() => setIsSending(false))
+    if (isSending || !messages.some((m) => m.role === 'user')) return
+    void runStream(messages)
   }
 
   return <div className="safety-assistant" data-open={isOpen} ref={rootRef}>
-    <button ref={openerRef} type="button" className="safety-assistant__launcher" onClick={() => isOpen ? closePanel() : showPanel()} aria-expanded={isOpen} aria-controls="safety-assistant-panel" aria-label={isOpen ? 'Close CYBERCHINO Digital Safety Assistant' : 'Open CYBERCHINO Digital Safety Assistant'}>
-      <span className="safety-assistant__seal"><ShieldCheck size={23} strokeWidth={1.75} /><i /></span><span className="safety-assistant__launcher-copy"><strong>ASK SAFETY</strong><small>CYBERCHINO NEPAL</small></span>
+    <button
+      ref={openerRef}
+      type="button"
+      className="safety-assistant__launcher"
+      onClick={() => isOpen ? closePanel() : showPanel()}
+      aria-expanded={isOpen}
+      aria-controls="safety-assistant-panel"
+      aria-label={isOpen ? 'Close CYBERCHINO' : 'Open CYBERCHINO'}
+      title="CYBERCHINO"
+    >
+      <img className="safety-assistant__logo-img" src={officialLogo} alt="" aria-hidden="true" />
+      <i className="safety-assistant__status-dot" aria-hidden="true" />
     </button>
+
     <section ref={panelRef} id="safety-assistant-panel" className="safety-assistant__panel" role="dialog" aria-modal="true" aria-labelledby="safety-assistant-title" aria-hidden={!isOpen} inert={!isOpen} onKeyDown={trapPanelFocus}>
       <header className="safety-assistant__header">
-        <div className="safety-assistant__identity"><span className="safety-assistant__seal"><ShieldCheck size={21} strokeWidth={1.75} /><i /></span><div><p>CYBERCHINO NEPAL / DIGITAL SAFETY</p><h2 id="safety-assistant-title">Safety assistant</h2></div></div>
-        <button className="safety-assistant__close" type="button" aria-label="Close assistant" onClick={closePanel}><X size={19} /></button>
+        <div className="safety-assistant__identity"><span className="safety-assistant__seal"><img src={officialLogo} alt="" aria-hidden="true" /><i /></span><div><p>CYBERCHINO INTELLIGENCE</p><h2 id="safety-assistant-title">CYBERCHINO</h2></div></div>
+        <button className="safety-assistant__close" type="button" aria-label="Close CYBERCHINO" onClick={closePanel}><X size={19} /></button>
       </header>
-      <div className="safety-assistant__privacy">General guidance only. Do not share passwords, OTPs, PINs, banking details, or private evidence. When AI is configured, text is sent to the selected provider; this app does not save chats.</div>
+      <div className="safety-assistant__privacy">Do not share passwords, OTPs, PINs, or banking details. This assistant does not store chat transcripts.</div>
       <div className="safety-assistant__messages" ref={listRef} aria-live="polite" aria-relevant="additions text">
-        {messages.length === 0 ? <div className="safety-assistant__welcome safety-assistant__enter"><span className="safety-assistant__welcome-index">01 / START HERE</span><h3>What would you like help with?</h3><p>Ask a digital safety question. No chat is permanently stored by this app.</p><div className="safety-assistant__prompts">{QUICK_PROMPTS.map((prompt) => <button type="button" key={prompt} onClick={() => void sendMessage(prompt)} disabled={isSending}>{prompt}<ArrowUp size={14} /></button>)}</div></div> : <div className="safety-assistant__thread">{messages.map((message, index) => <article className={`safety-assistant__message safety-assistant__message--${message.role}`} key={`${index}-${message.role}`}>
-          {message.role === 'assistant' && <div className="safety-assistant__message-label"><ShieldCheck size={13} /> {message.source === 'ai' ? 'AI RESPONSE' : 'CURATED GUIDANCE · AI NOT CONFIGURED'}</div>}
-          <p><MessageText content={message.content} /></p>
+        {messages.length === 0 ? <div className="safety-assistant__welcome safety-assistant__enter"><span className="safety-assistant__welcome-index">01 / CYBERCHINO INTELLIGENCE</span><h3>Ask CYBERCHINO about online safety.</h3><p>Get help with suspicious URLs, QR codes, payment screenshots, Scam DNA matches, or Nepal cybercrime reporting in English, Nepali, or Romanized Nepali.</p></div> : <div className="safety-assistant__thread">{messages.map((message, index) => <article className={`safety-assistant__message safety-assistant__message--${message.role}`} key={`${index}-${message.role}`}>
+          {message.role === 'assistant' && <div className="safety-assistant__message-label"><img src={officialLogo} alt="" aria-hidden="true" /> CYBERCHINO</div>}
+          <p>{message.content ? <MessageText content={message.content} /> : 'CYBERCHINO is thinking…'}</p>
         </article>)}
-          {isSending && <div className="safety-assistant__typing" role="status" aria-label="Assistant is responding"><span /><span /><span /><small>Preparing guidance…</small></div>}
-          {setupMessage && <p className="safety-assistant__setup" role="note">{setupMessage}</p>}
-          {error && <div className="safety-assistant__error" role="alert"><p>{error}</p><button type="button" onClick={retryLastMessage} disabled={isSending}>Retry response</button></div>}
+          {isSending && <div className="safety-assistant__typing" role="status" aria-label="CYBERCHINO is generating a response"><span /><span /><span /><small>CYBERCHINO is responding…</small></div>}
+          {error && <div className="safety-assistant__error" role="alert"><p>{error}</p>{errorRetryable && <button type="button" onClick={retryLastMessage} disabled={isSending}>Retry</button>}</div>}
         </div>}
       </div>
       <form className="safety-assistant__composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="safety-assistant-input">Your cybersecurity question</label>
-        <textarea id="safety-assistant-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleInputKey} placeholder="Ask a safety question…" rows={2} maxLength={4000} disabled={isSending} />
+        <textarea id="safety-assistant-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleInputKey} placeholder="Ask in English, नेपाली, or Romanized Nepali…" rows={2} maxLength={4000} disabled={isSending} />
         <button className="safety-assistant__send" type="submit" aria-label="Send message" disabled={!draft.trim() || isSending}><ArrowUp size={18} /></button>
         <small>Enter to send · Shift + Enter for a new line</small>
       </form>

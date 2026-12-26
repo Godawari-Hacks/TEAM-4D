@@ -1,0 +1,245 @@
+.va-wrap {
+  --va-accent: #c3e86b;
+  --va-bg: #111310;
+  --va-surface: #171a15;
+  --va-elevated: #1e221b;
+  --va-ink: #f4f4ee;
+  --va-muted: #b7b9b1;
+  --va-quiet: #8d9186;
+  --va-line: #32362e;
+  --va-line-strong: #54594e;
+  --va-warning: #e4bd6a;
+  --va-danger: #e08d80;
+  display: grid;
+  width: 100%;
+  gap: 0.9rem;
+  margin-top: 0.95rem;
+  padding: 1rem;
+  border: 1px solid var(--va-line-strong);
+  background: var(--va-surface);
+  color: var(--va-ink);
+}
+
+.site-shell[data-theme="light"] .va-wrap {
+  --va-accent: #536b2c;
+  --va-bg: #f2f1e9;
+  --va-surface: #e6e7dc;
+  --va-elevated: #fbfaf4;
+  --va-ink: #1b1d18;
+  --va-muted: #50544b;
+  --va-quiet: #5e6259;
+  --va-line: #c4c6ba;
+  --va-line-strong: #7a7e72;
+  --va-warning: #8a5a08;
+  --va-danger: #98362c;
+}
+
+.va-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--va-line);
+}
+
+.va-head span {
+  color: var(--va-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.63rem;
+  font-weight: 760;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.va-head small {
+  color: var(--va-quiet);
+  font-size: 0.7rem;
+}
+
+.va-grid {
+  display: grid;
+  grid-template-columns: minmax(11rem, 0.78fr) minmax(0, 1.22fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.va-card {
+  border: 1px solid var(--va-line);
+  background: var(--va-elevated);
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.va-card__label {
+  color: var(--va-quiet);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 740;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.va-gauge {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+}
+
+.va-gauge svg {
+  width: 9.5rem;
+  height: auto;
+}
+
+.va-gauge__bg {
+  fill: none;
+  stroke: var(--va-line);
+  stroke-width: 10;
+}
+
+.va-gauge__fill {
+  fill: none;
+  stroke: var(--va-accent);
+  stroke-width: 10;
+  stroke-linecap: butt;
+}
+
+.va-gauge__fill--high,
+.va-gauge__fill--critical {
+  stroke: var(--va-danger);
+}
+
+.va-gauge__fill--medium {
+  stroke: var(--va-warning);
+}
+
+.va-gauge__val {
+  fill: var(--va-ink);
+  font-family: var(--font-editorial);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.va-gauge__sub {
+  fill: var(--va-quiet);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9px;
+}
+
+.va-bars {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.va-bar-row {
+  display: grid;
+  gap: 0.22rem;
+}
+
+.va-bar-row__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.va-bar-row__top strong {
+  color: var(--va-ink);
+  font-weight: 660;
+}
+
+.va-bar-row__top span {
+  color: var(--va-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.7rem;
+}
+
+.va-bar-track {
+  height: 0.44rem;
+  background: var(--va-bg);
+  border: 1px solid var(--va-line);
+  overflow: hidden;
+}
+
+.va-bar-fill {
+  height: 100%;
+  background: var(--va-accent);
+  transform-origin: left center;
+}
+
+.va-bar-fill--high {
+  background: var(--va-danger);
+}
+
+.va-bar-fill--med {
+  background: var(--va-warning);
+}
+
+.va-bar-detail {
+  color: var(--va-quiet);
+  font-size: 0.69rem;
+}
+
+.va-radar-wrap {
+  display: grid;
+  justify-items: center;
+}
+
+.va-radar-svg {
+  width: min(100%, 17rem);
+  height: auto;
+}
+
+.va-radar-grid {
+  fill: none;
+  stroke: var(--va-line);
+  stroke-width: 1;
+}
+
+.va-radar-axis {
+  stroke: var(--va-line);
+  stroke-width: 1;
+}
+
+.va-radar-poly {
+  fill: color-mix(in srgb, var(--va-accent) 22%, transparent);
+  stroke: var(--va-accent);
+  stroke-width: 1.8;
+}
+
+.va-radar-label {
+  fill: var(--va-muted);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 680;
+}
+
+.va-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.va-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.55rem;
+  border: 1px solid var(--va-line);
+  background: var(--va-bg);
+  font-size: 0.72rem;
+  color: var(--va-muted);
+}
+
+.va-pill strong {
+  color: var(--va-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+@media (max-width: 680px) {
+  .va-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

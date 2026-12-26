@@ -4,7 +4,6 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ArrowDownRight, ArrowRight, ExternalLink, Link2, UsersRound, MessageCircle } from 'lucide-react'
 import { CyberButton } from '../components/CyberButton'
-import { HealthStatus } from '../components/HealthStatus'
 import { openDigitalSafetyAssistant } from '../lib/assistantEvents'
 import './HomePage.css'
 
@@ -41,7 +40,7 @@ function SchematicNetwork() {
 }
 
 function HomeFooter() {
-  return <footer className="site-footer"><a className="footer-brand" href="/">CYBERCHINO <span>NEPAL</span></a><span>CYBERSECURITY / DIGITAL SAFETY</span><a className="footer-top" href="#top">BACK TO TOP <ArrowRight size={14} aria-hidden="true" /></a></footer>
+  return <footer className="site-footer"><a className="footer-brand" href="/">CYBERCHINO</a><span>CYBERSECURITY / DIGITAL SAFETY</span><a className="footer-top" href="#top">BACK TO TOP <ArrowRight size={14} aria-hidden="true" /></a></footer>
 }
 
 export function HomePage() {
@@ -66,7 +65,6 @@ export function HomePage() {
           .from('.home-v2__actions > *', { autoAlpha: 0, x: -10, duration: 0.36, stagger: 0.07 }, '-=0.18')
           .from('.home-network', { clipPath: 'inset(0 0 0 5%)', autoAlpha: 0, duration: 0.5 }, 0.14)
           .from('.home-v2__photo-wrap', { clipPath: 'inset(0 0 0 6%)', autoAlpha: 0, duration: 0.5, clearProps: 'clipPath' }, '-=0.3')
-          .from('.home-v2__health', { autoAlpha: 0, y: 10, duration: 0.36 }, '-=0.26')
           .from('.home-v2__art-index, .home-v2__scroll', { autoAlpha: 0, y: 8, duration: 0.34, stagger: 0.06 }, '-=0.2')
 
         // Draw schematic network edges & reveal nodes crisply inside the same beat
@@ -290,7 +288,7 @@ export function HomePage() {
     <main id="main-content" className="home-v2" tabIndex={-1} ref={pageRef}>
       <section className="home-v2__hero" aria-labelledby="home-title">
         <div className="home-v2__hero-copy">
-          <div className="home-v2__eyebrow home-v2__hero-meta"><span>CYBERCHINO NEPAL</span><i /> <span>NEPAL / DIGITAL SAFETY</span></div>
+          <div className="home-v2__eyebrow home-v2__hero-meta"><span>CYBERCHINO</span><i /> <span>DIGITAL SAFETY</span></div>
           <h1 id="home-title" className="home-v2__headline"><span data-home-line>SEE THE PATTERN.</span><span data-home-line>STOP THE <em>SCAM.</em></span></h1>
           <p className="home-v2__intro" data-home-intro>Understand suspicious activity, uncover scam connections and make safer decisions in Nepal&apos;s digital world.</p>
           <div className="home-v2__actions" data-home-actions>
@@ -302,7 +300,6 @@ export function HomePage() {
         <div className="home-v2__hero-art" data-home-art>
           <SchematicNetwork />
           <div className="home-v2__photo-wrap"><img className="home-v2__photo" src="https://images.unsplash.com/photo-1533929736458-ca588d08c8be?auto=format&fit=crop&w=1100&q=85" alt="Kathmandu buildings and streets at dusk" fetchPriority="high" /><div className="home-v2__photo-caption"><span>KATHMANDU / CONNECTED WORLD</span><span>NEPAL</span></div></div>
-          <div className="home-v2__health"><div className="home-v2__health-label"><span>PLATFORM STATUS</span><span>LIVE CHECK</span></div><HealthStatus /></div>
           <span className="home-v2__art-index" aria-hidden="true">CN—01</span>
         </div>
         <a className="home-v2__scroll" href="#home-problem"><span>SCROLL TO EXPLORE</span><ArrowDownRight size={15} aria-hidden="true" /></a>
@@ -335,7 +332,7 @@ export function HomePage() {
         <div className="home-v2__assistant-layout"><div><p className="home-v2__eyebrow">GUIDANCE WHEN YOU NEED IT</p><h2>Make the next<br />step <em>clearer.</em></h2></div><div className="home-v2__assistant-copy"><p className="home-v2__body">Ask general cybersecurity questions and get Nepal-focused digital safety guidance, including how to find the official Cyber Bureau complaint instructions. The assistant does not submit complaints or guarantee recovery.</p><button type="button" className="home-v2__text-link home-v2__assistant-open" onClick={() => openDigitalSafetyAssistant('How can I stay safer online?')}>Ask the Safety Assistant <MessageCircle size={16} /></button></div></div>
       </section>
 
-      <section className="home-v2__final" data-home-reveal><div><span className="home-v2__eyebrow">CYBERCHINO NEPAL / DIGITAL SAFETY</span><h2>See more clearly.<br /><em>Choose your next step.</em></h2></div><div className="home-v2__final-actions"><CyberButton className="home-v2__button home-v2__button--primary" href="/scam-dna">Explore Scam Intelligence <ArrowRight size={17} /></CyberButton><a href="/community-reports">Browse community reports <ExternalLink size={15} /></a></div></section>
+      <section className="home-v2__final" data-home-reveal><div><span className="home-v2__eyebrow">CYBERCHINO / DIGITAL SAFETY</span><h2>See more clearly.<br /><em>Choose your next step.</em></h2></div><div className="home-v2__final-actions"><CyberButton className="home-v2__button home-v2__button--primary" href="/scam-dna">Explore Scam Intelligence <ArrowRight size={17} /></CyberButton><a href="/community-reports">Browse community reports <ExternalLink size={15} /></a></div></section>
     </main>
     <HomeFooter />
   </>

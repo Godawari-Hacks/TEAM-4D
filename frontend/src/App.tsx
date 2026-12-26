@@ -8,10 +8,12 @@ import { ThemeToggle } from './components/ThemeToggle'
 import { getActiveSection } from './data/sections'
 import { useScrollProgress } from './hooks/useScrollProgress'
 import { HomePage } from './pages/HomePage'
+import { BusinessPage } from './pages/BusinessPage'
 import { CommunityPage, LoginPage, ResourcesPage, ScamDnaPage, UserDashboardPage } from './pages/ProductPages'
 import { getDemoSession, logoutDemo, type DemoUser } from './lib/demoApi'
 import { CyberButton } from './components/CyberButton'
 import { DigitalSafetyAssistant } from './components/DigitalSafetyAssistant'
+import { SitePreloader } from './components/SitePreloader'
 import './styles/index.css'
 
 gsap.registerPlugin(useGSAP, ScrollTrigger)
@@ -42,7 +44,7 @@ function App() {
   const activeSection = getActiveSection(path)
 
   useEffect(() => {
-    document.title = `${activeSection.label} · CYBERCHINO NEPAL`
+    document.title = `${activeSection.label} · CYBERCHINO`
   }, [activeSection.label])
 
   useEffect(() => {
@@ -90,6 +92,7 @@ function App() {
     if (path === '/scam-dna') return <ScamDnaPage />
     if (path === '/community-reports') return <CommunityPage isAuthenticated={Boolean(demoUser)} />
     if (path === '/resources') return <ResourcesPage />
+    if (path === '/business') return <BusinessPage user={demoUser} />
     if (path === '/login') return <LoginPage onLogin={(user) => { setDemoUser(user); window.location.assign(getPostLoginTarget()) }} />
     if (path === '/user-dashboard') {
       if (!sessionChecked || !demoUser) return <main className="page-main feature-page"><div className="feature-loading" role="status">Checking account session…</div></main>
@@ -100,6 +103,7 @@ function App() {
 
   return (
     <div className="site-shell" data-theme={theme} id="top" ref={appRef}>
+      <SitePreloader />
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="reading-progress" role="progressbar" aria-label="Page reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} ref={progressRef} />
       <PageHeader activeHref={path} theme={theme} sessionReady={sessionChecked} isAuthenticated={Boolean(demoUser)} onLogout={handleLogout} themeToggle={<ThemeToggle theme={theme} onThemeChange={applyTheme} shellRef={appRef} />} />
