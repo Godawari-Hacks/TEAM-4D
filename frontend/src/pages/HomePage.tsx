@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { ArrowDownRight, ArrowRight, ExternalLink, Link2, UsersRound, MessageCircle } from 'lucide-react'
 import { CyberButton } from '../components/CyberButton'
+import { CyberGlobe3D } from '../components/CyberGlobe3D'
 import { openDigitalSafetyAssistant } from '../lib/assistantEvents'
 import './HomePage.css'
 
@@ -64,7 +65,7 @@ export function HomePage() {
           .from('[data-home-intro], .home-v2__scope', { autoAlpha: 0, y: 10, duration: 0.38, stagger: 0.08 }, '-=0.25')
           .from('.home-v2__actions > *', { autoAlpha: 0, x: -10, duration: 0.36, stagger: 0.07 }, '-=0.18')
           .from('.home-network', { clipPath: 'inset(0 0 0 5%)', autoAlpha: 0, duration: 0.5 }, 0.14)
-          .from('.home-v2__photo-wrap', { clipPath: 'inset(0 0 0 6%)', autoAlpha: 0, duration: 0.5, clearProps: 'clipPath' }, '-=0.3')
+          .from('.cyber-globe-3d', { clipPath: 'inset(0 0 0 6%)', autoAlpha: 0, duration: 0.55, clearProps: 'clipPath' }, '-=0.3')
           .from('.home-v2__art-index, .home-v2__scroll', { autoAlpha: 0, y: 8, duration: 0.34, stagger: 0.06 }, '-=0.2')
 
         // Draw schematic network edges & reveal nodes crisply inside the same beat
@@ -206,15 +207,10 @@ export function HomePage() {
 
         // Subtle desktop parallax on photo, network card & vertical art index + pointer depth
         if (desktop) {
-          gsap.to('.home-v2__photo', {
-            yPercent: 5,
+          gsap.to('.cyber-globe-3d', {
+            yPercent: 4,
             ease: 'none',
             scrollTrigger: { trigger: '.home-v2__hero', start: 'top top', end: 'bottom top', scrub: 0.8 },
-          })
-          gsap.to('.home-network', {
-            y: 26,
-            ease: 'none',
-            scrollTrigger: { trigger: '.home-v2__hero', start: 'top top', end: 'bottom top', scrub: 1 },
           })
           const artIndex = pageRef.current?.querySelector<HTMLElement>('.home-v2__art-index')
           if (artIndex) {
@@ -298,8 +294,7 @@ export function HomePage() {
           <p className="home-v2__scope">Independent digital safety tools and community intelligence for people in Nepal.</p>
         </div>
         <div className="home-v2__hero-art" data-home-art>
-          <SchematicNetwork />
-          <div className="home-v2__photo-wrap"><img className="home-v2__photo" src="https://images.unsplash.com/photo-1533929736458-ca588d08c8be?auto=format&fit=crop&w=1100&q=85" alt="Kathmandu buildings and streets at dusk" fetchPriority="high" /><div className="home-v2__photo-caption"><span>KATHMANDU / CONNECTED WORLD</span><span>NEPAL</span></div></div>
+          <CyberGlobe3D />
           <span className="home-v2__art-index" aria-hidden="true">CN—01</span>
         </div>
         <a className="home-v2__scroll" href="#home-problem"><span>SCROLL TO EXPLORE</span><ArrowDownRight size={15} aria-hidden="true" /></a>
